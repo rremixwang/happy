@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """
 Happy Video Studio - 本地 Web 控制台与 Google Colab 云端 GPU 代理服务
+支持双模式：
+1. 数字人老师（准实时对话）：LLM 流式回答 -> 按句切分 -> Colab (Edge-TTS + MuseTalk 1.5) 实时口型渲染 -> 前端无缝连播
+2. 文生视频（Wan2.1）：提交提示词 -> Colab GPU 渲染 -> 自动保存本地作品库
 零第三方依赖，仅使用 Python 3 标准库即可运行。
 """
 
@@ -8,56 +11,84 @@ import http.server
 import json
 import mimetypes
 import os
+import queue
+import re
 import socketserver
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 import webbrowser
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 WEB_DIR = BASE_DIR / "web"
 VIDEOS_DIR = BASE_DIR / "videos"
+AVATAR_CLIPS_DIR = VIDEOS_DIR / "avatar_clips"
 CONFIG_PATH = BASE_DIR / "config.json"
 HISTORY_PATH = VIDEOS_DIR / "history.json"
 
 VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
+AVATAR_CLIPS_DIR.mkdir(parents=True, exist_ok=True)
+
+DEFAULT_PERSONA = (
+    "你是一位耐心、专业、表达生动的 AI 数字人老师。"
+    "请用自然口语回答学生提问，每次回答控制在 2 到 4 句短句以内，"
+    "不要使用 Markdown 符号、星号、项目符号或编号，直接输出适合朗读的中文句子。"
+)
+
+DEFAULT_CONFIG = {
+    "server_url": "",
+    "api_key": "",
+    "avatar_server_url": "",
+    "avatar_api_key": "",
+    "llm_provider": "gemini",  # gemini | openai
+    "llm_api_key": "",
+    "llm_model": "gemini-2.5-flash",
+    "llm_base_url": "https://api.deepseek.com/v1",
+    "tts_voice": "zh-CN-XiaoxiaoNeural",
+    "teacher_persona": DEFAULT_PERSONA,
+}
 
 data_lock = threading.Lock()
-active_jobs = {}  # job_id -> metadata waiting to download
+active_jobs = {}  # job_id -> Wan2.1 metadata
+avatar_sessions = {}  # session_id -> threading.Event (cancel flag)
 
 
 def load_config() -> dict:
+    cfg = dict(DEFAULT_CONFIG)
     if CONFIG_PATH.exists():
         try:
-            return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+            saved = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+            if isinstance(saved, dict):
+                cfg.update(saved)
         except Exception:
             pass
-    return {"server_url": "", "api_key": ""}
+    return cfg
 
 
-def save_config(cfg: dict) -> None:
+def save_config(updates: dict) -> dict:
     with data_lock:
+        cfg = load_config()
+        for k in DEFAULT_CONFIG:
+            if k in updates and updates[k] is not None:
+                val = str(updates[k]).strip()
+                if k in ("server_url", "avatar_server_url", "llm_base_url"):
+                    val = val.rstrip("/")
+                cfg[k] = val
         CONFIG_PATH.write_text(
-            json.dumps(
-                {
-                    "server_url": cfg.get("server_url", "").strip().rstrip("/"),
-                    "api_key": cfg.get("api_key", "").strip(),
-                },
-                ensure_ascii=False,
-                indent=2,
-            ),
+            json.dumps(cfg, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
+        return cfg
 
 
 def load_history() -> list:
     if HISTORY_PATH.exists():
         try:
             items = json.loads(HISTORY_PATH.read_text(encoding="utf-8"))
-            # 过滤掉本地文件已被删除的记录
             return [it for it in items if (VIDEOS_DIR / it["filename"]).exists()]
         except Exception:
             pass
@@ -79,31 +110,200 @@ def prepend_history(entry: dict) -> None:
     save_history(items)
 
 
-def colab_request(method: str, path: str, payload=None, timeout: int = 30):
-    cfg = load_config()
-    server_url = cfg.get("server_url", "").rstrip("/")
-    api_key = cfg.get("api_key", "")
+def remote_request(server_url: str, api_key: str, method: str, path: str, payload=None, raw_body=None, content_type=None, timeout: int = 30):
+    server_url = server_url.strip().rstrip("/")
+    api_key = api_key.strip()
     if not server_url or not api_key:
         raise ValueError("尚未配置 Colab SERVER_URL 或 API_KEY，请先点击右上角进行配置。")
 
     url = f"{server_url}{path}"
-    body = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {
         "X-API-Key": api_key,
-        "User-Agent": "HappyVideoStudio/1.0",
+        "User-Agent": "HappyVideoStudio/2.0",
     }
-    if body is not None:
+    body = None
+    if raw_body is not None:
+        body = raw_body
+        if content_type:
+            headers["Content-Type"] = content_type
+    elif payload is not None:
+        body = json.dumps(payload).encode("utf-8")
         headers["Content-Type"] = "application/json"
 
     req = urllib.request.Request(url, data=body, method=method, headers=headers)
     return urllib.request.urlopen(req, timeout=timeout)
 
 
+def colab_request(method: str, path: str, payload=None, timeout: int = 30):
+    cfg = load_config()
+    return remote_request(cfg["server_url"], cfg["api_key"], method, path, payload=payload, timeout=timeout)
+
+
+def avatar_request(method: str, path: str, payload=None, raw_body=None, content_type=None, timeout: int = 60):
+    cfg = load_config()
+    return remote_request(
+        cfg["avatar_server_url"],
+        cfg["avatar_api_key"],
+        method,
+        path,
+        payload=payload,
+        raw_body=raw_body,
+        content_type=content_type,
+        timeout=timeout,
+    )
+
+
+def clean_spoken_text(text: str) -> str:
+    # 去掉常见 Markdown 符号，让口语朗读更自然
+    text = re.sub(r"[*#`>_~]", "", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+
+def iter_llm_tokens(cfg: dict, question: str, chat_history: list, cancel_event: threading.Event):
+    """流式调用 Gemini 或 OpenAI 兼容接口，逐段产出文本 token"""
+    provider = cfg.get("llm_provider", "gemini")
+    api_key = cfg.get("llm_api_key", "").strip()
+    model = cfg.get("llm_model", "").strip()
+    persona = cfg.get("teacher_persona", DEFAULT_PERSONA).strip() or DEFAULT_PERSONA
+
+    if not api_key:
+        raise ValueError("尚未配置大模型 API Key（Gemini 或 OpenAI 兼容接口），请先在「数字人配置」中填写。")
+
+    if provider == "gemini":
+        model = model or "gemini-2.5-flash"
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{urllib.parse.quote(model)}:streamGenerateContent?alt=sse&key={urllib.parse.quote(api_key)}"
+        )
+        contents = []
+        for msg in chat_history[-8:]:
+            role = "model" if msg.get("role") == "assistant" else "user"
+            txt = str(msg.get("content", "")).strip()
+            if txt:
+                contents.append({"role": role, "parts": [{"text": txt}]})
+        contents.append({"role": "user", "parts": [{"text": question}]})
+
+        payload = {
+            "system_instruction": {"parts": [{"text": persona}]},
+            "contents": contents,
+            "generationConfig": {"temperature": 0.7, "maxOutputTokens": 400},
+        }
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            method="POST",
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=45) as resp:
+            for raw_line in resp:
+                if cancel_event.is_set():
+                    break
+                line = raw_line.decode("utf-8", errors="ignore").strip()
+                if not line.startswith("data:"):
+                    continue
+                data_str = line[5:].strip()
+                if not data_str or data_str == "[DONE]":
+                    continue
+                try:
+                    obj = json.loads(data_str)
+                    parts = obj.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                    for p in parts:
+                        chunk = p.get("text", "")
+                        if chunk:
+                            yield chunk
+                except Exception:
+                    continue
+    else:
+        base_url = (cfg.get("llm_base_url") or "https://api.deepseek.com/v1").rstrip("/")
+        model = model or "deepseek-chat"
+        url = f"{base_url}/chat/completions"
+        messages = [{"role": "system", "content": persona}]
+        for msg in chat_history[-8:]:
+            role = "assistant" if msg.get("role") == "assistant" else "user"
+            txt = str(msg.get("content", "")).strip()
+            if txt:
+                messages.append({"role": role, "content": txt})
+        messages.append({"role": "user", "content": question})
+
+        payload = {
+            "model": model,
+            "messages": messages,
+            "stream": True,
+            "temperature": 0.7,
+            "max_tokens": 400,
+        }
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            method="POST",
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {api_key}",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=45) as resp:
+            for raw_line in resp:
+                if cancel_event.is_set():
+                    break
+                line = raw_line.decode("utf-8", errors="ignore").strip()
+                if not line.startswith("data:"):
+                    continue
+                data_str = line[5:].strip()
+                if not data_str or data_str == "[DONE]":
+                    break
+                try:
+                    obj = json.loads(data_str)
+                    delta = obj.get("choices", [{}])[0].get("delta", {}).get("content", "")
+                    if delta:
+                        yield delta
+                except Exception:
+                    continue
+
+
+def split_sentences_stream(token_iter, cancel_event: threading.Event):
+    """把流式 token 实时切分成适合 TTS+口型渲染的短句"""
+    buf = ""
+    punct_pattern = re.compile(r"([。！？!?；;\n]+)")
+
+    for token in token_iter:
+        if cancel_event.is_set():
+            break
+        buf += token
+        while True:
+            m = punct_pattern.search(buf)
+            if not m:
+                # 防止单句过长导致首句等待太久（超过 45 字在逗号处切分）
+                if len(buf) >= 45:
+                    cm = re.search(r"([，,])", buf[18:])
+                    if cm:
+                        cut = 18 + cm.end()
+                        sentence = clean_spoken_text(buf[:cut])
+                        buf = buf[cut:]
+                        if sentence:
+                            yield sentence
+                        continue
+                break
+            cut = m.end()
+            candidate = buf[:cut]
+            # 过短的标点段先合并，避免 2 个字就发一次请求
+            if len(clean_spoken_text(candidate)) < 6 and len(buf) < 28:
+                break
+            sentence = clean_spoken_text(candidate)
+            buf = buf[cut:]
+            if sentence:
+                yield sentence
+
+    if not cancel_event.is_set():
+        rem = clean_spoken_text(buf)
+        if rem:
+            yield rem
+
+
 class StudioHandler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, format, *args):
-        # 精简终端日志
         if args and str(args[0]).startswith(("POST", "DELETE")):
             super().log_message(format, *args)
 
@@ -115,6 +315,11 @@ class StudioHandler(http.server.BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(raw)
+
+    def send_sse_event(self, event_name: str, data: dict):
+        chunk = f"event: {event_name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n".encode("utf-8")
+        self.wfile.write(chunk)
+        self.wfile.flush()
 
     def read_json(self) -> dict:
         length = int(self.headers.get("Content-Length", "0"))
@@ -133,7 +338,6 @@ class StudioHandler(http.server.BaseHTTPRequestHandler):
             ctype = "application/octet-stream"
         file_size = file_path.stat().st_size
 
-        # 支持视频拖动进度条 (HTTP Range)
         range_header = self.headers.get("Range")
         if range_header and range_header.startswith("bytes="):
             try:
@@ -172,10 +376,7 @@ class StudioHandler(http.server.BaseHTTPRequestHandler):
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(file_size))
         if download:
-            self.send_header(
-                "Content-Disposition",
-                f'attachment; filename="{file_path.name}"',
-            )
+            self.send_header("Content-Disposition", f'attachment; filename="{file_path.name}"')
         self.end_headers()
         with open(file_path, "rb") as f:
             while True:
@@ -184,30 +385,176 @@ class StudioHandler(http.server.BaseHTTPRequestHandler):
                     break
                 self.wfile.write(chunk)
 
+    def handle_avatar_ask_sse(self):
+        try:
+            body = self.read_json()
+        except Exception as e:
+            self.send_json({"error": f"无效请求体：{e}"}, status=400)
+            return
+
+        question = str(body.get("question", "")).strip()
+        chat_history = body.get("history", [])
+        if not question:
+            self.send_json({"error": "请输入要提问的内容"}, status=400)
+            return
+
+        cfg = load_config()
+        session_id = f"av_{int(time.time())}_{uuid.uuid4().hex[:6]}"
+        cancel_event = threading.Event()
+        with data_lock:
+            # 新提问自动打断之前的回答
+            for old_ev in avatar_sessions.values():
+                old_ev.set()
+            avatar_sessions.clear()
+            avatar_sessions[session_id] = cancel_event
+
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "keep-alive")
+        self.end_headers()
+
+        start_ts = time.time()
+        self.send_sse_event("session", {"session_id": session_id})
+
+        sentence_q: queue.Queue = queue.Queue()
+        sse_q: queue.Queue = queue.Queue()
+
+        def llm_producer():
+            full_text = []
+            try:
+                def token_gen():
+                    for tok in iter_llm_tokens(cfg, question, chat_history, cancel_event):
+                        full_text.append(tok)
+                        sse_q.put(("token", {"text": tok}))
+                        yield tok
+
+                idx = 0
+                for sent in split_sentences_stream(token_gen(), cancel_event):
+                    if cancel_event.is_set():
+                        break
+                    sentence_q.put((idx, sent))
+                    sse_q.put(("sentence", {"index": idx, "text": sent}))
+                    idx += 1
+            except Exception as e:
+                sse_q.put(("error", {"message": f"大模型响应失败：{e}"}))
+            finally:
+                sentence_q.put(None)
+                sse_q.put(("llm_done", {"full_text": "".join(full_text)}))
+
+        def avatar_worker():
+            try:
+                while True:
+                    item = sentence_q.get()
+                    if item is None:
+                        break
+                    idx, sent = item
+                    if cancel_event.is_set():
+                        continue
+                    clip_start = time.time()
+                    try:
+                        with avatar_request(
+                            "POST",
+                            "/avatar/speak",
+                            payload={
+                                "text": sent,
+                                "voice": cfg.get("tts_voice", "zh-CN-XiaoxiaoNeural"),
+                            },
+                            timeout=90,
+                        ) as resp:
+                            video_bytes = resp.read()
+                        if cancel_event.is_set():
+                            continue
+                        filename = f"{session_id}_{idx:02d}.mp4"
+                        out_path = AVATAR_CLIPS_DIR / filename
+                        out_path.write_bytes(video_bytes)
+                        sse_q.put(
+                            (
+                                "clip_ready",
+                                {
+                                    "index": idx,
+                                    "text": sent,
+                                    "url": f"/videos/avatar_clips/{filename}",
+                                    "clip_ms": int((time.time() - clip_start) * 1000),
+                                    "total_ms": int((time.time() - start_ts) * 1000),
+                                },
+                            )
+                        )
+                    except Exception as e:
+                        sse_q.put(("error", {"message": f"数字人云端渲染第 {idx + 1} 句失败：{e}"}))
+                        break
+            finally:
+                sse_q.put(("done", {"session_id": session_id}))
+
+        t_llm = threading.Thread(target=llm_producer, daemon=True)
+        t_av = threading.Thread(target=avatar_worker, daemon=True)
+        t_llm.start()
+        t_av.start()
+
+        try:
+            while True:
+                ev_name, ev_data = sse_q.get()
+                self.send_sse_event(ev_name, ev_data)
+                if ev_name == "done":
+                    break
+        except (BrokenPipeError, ConnectionResetError):
+            cancel_event.set()
+        finally:
+            with data_lock:
+                avatar_sessions.pop(session_id, None)
+
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         query = urllib.parse.parse_qs(parsed.query)
 
         if path == "/api/config":
-            cfg = load_config()
-            self.send_json(cfg)
+            self.send_json(load_config())
             return
 
         if path == "/api/test-connection":
             try:
-                with colab_request("GET", "/status/__ping__", timeout=10) as resp:
-                    self.send_json({"ok": True, "message": "已连接到 Google Colab GPU 服务"})
+                with colab_request("GET", "/status/__ping__", timeout=10):
+                    self.send_json({"ok": True, "message": "已连接到 Wan2.1 文生视频 GPU 服务"})
             except urllib.error.HTTPError as e:
                 if e.code == 404:
-                    # 404 Job not found 表示接口连通且 API Key 校验通过
-                    self.send_json({"ok": True, "message": "已连接到 Google Colab GPU 服务"})
+                    self.send_json({"ok": True, "message": "已连接到 Wan2.1 文生视频 GPU 服务"})
                 elif e.code == 401:
                     self.send_json({"ok": False, "message": "API Key 不正确，请核对 Colab 输出"}, status=401)
                 else:
                     self.send_json({"ok": False, "message": f"远端返回 HTTP {e.code}"}, status=502)
             except Exception as e:
                 self.send_json({"ok": False, "message": f"无法连接 Colab 服务：{e}"}, status=502)
+            return
+
+        if path == "/api/avatar/test":
+            try:
+                with avatar_request("GET", "/avatar/health", timeout=10) as resp:
+                    info = json.loads(resp.read().decode("utf-8"))
+                    engine = info.get("engine", "MuseTalk")
+                    self.send_json({"ok": True, "message": f"已连接到数字人 GPU 服务（引擎：{engine}）", "info": info})
+            except urllib.error.HTTPError as e:
+                if e.code == 401:
+                    self.send_json({"ok": False, "message": "数字人 API Key 不正确"}, status=401)
+                else:
+                    self.send_json({"ok": False, "message": f"数字人服务返回 HTTP {e.code}"}, status=502)
+            except Exception as e:
+                self.send_json({"ok": False, "message": f"无法连接数字人 GPU 服务：{e}"}, status=502)
+            return
+
+        if path == "/api/avatar/idle":
+            try:
+                with avatar_request("GET", "/avatar/idle", timeout=20) as resp:
+                    data = resp.read()
+                    ctype = resp.headers.get("Content-Type", "video/mp4")
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(data)
+            except Exception as e:
+                self.send_json({"error": str(e)}, status=502)
             return
 
         if path == "/api/history":
@@ -264,13 +611,17 @@ class StudioHandler(http.server.BaseHTTPRequestHandler):
             self.send_json(st)
             return
 
+        if path.startswith("/videos/avatar_clips/"):
+            filename = os.path.basename(path.split("/videos/avatar_clips/", 1)[1])
+            self.serve_file(AVATAR_CLIPS_DIR / filename, download=False)
+            return
+
         if path.startswith("/videos/"):
             filename = os.path.basename(path.split("/videos/", 1)[1])
             download = query.get("download", ["0"])[0] == "1"
             self.serve_file(VIDEOS_DIR / filename, download=download)
             return
 
-        # 静态网页资源
         rel = "index.html" if path in ("/", "") else path.lstrip("/")
         target = (WEB_DIR / rel).resolve()
         if not str(target).startswith(str(WEB_DIR.resolve())) or not target.exists():
@@ -283,10 +634,34 @@ class StudioHandler(http.server.BaseHTTPRequestHandler):
         if path == "/api/config":
             try:
                 body = self.read_json()
-                save_config(body)
-                self.send_json({"ok": True, "config": load_config()})
+                cfg = save_config(body)
+                self.send_json({"ok": True, "config": cfg})
             except Exception as e:
                 self.send_json({"ok": False, "error": str(e)}, status=400)
+            return
+
+        if path == "/api/avatar/ask":
+            self.handle_avatar_ask_sse()
+            return
+
+        if path == "/api/avatar/cancel":
+            with data_lock:
+                for ev in avatar_sessions.values():
+                    ev.set()
+                avatar_sessions.clear()
+            self.send_json({"ok": True})
+            return
+
+        if path == "/api/avatar/upload":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                raw = self.rfile.read(length)
+                ctype = self.headers.get("Content-Type", "application/octet-stream")
+                with avatar_request("POST", "/avatar/upload", raw_body=raw, content_type=ctype, timeout=180) as resp:
+                    res = json.loads(resp.read().decode("utf-8"))
+                self.send_json(res)
+            except Exception as e:
+                self.send_json({"ok": False, "error": f"上传老师形象失败：{e}"}, status=502)
             return
 
         if path == "/api/generate":
@@ -369,7 +744,7 @@ def main():
 
     server = ThreadedHTTPServer((host, port), StudioHandler)
     print("=" * 56)
-    print(f"  Happy Video Studio 已启动")
+    print("  Happy Video Studio 已启动")
     print(f"  打开浏览器访问: {url}")
     print(f"  视频本地保存目录: {VIDEOS_DIR}")
     print("  按 Ctrl+C 停止服务")

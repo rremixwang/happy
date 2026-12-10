@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Happy Video Studio — 云端 GPU 文生视频工作台</title>
-  <meta name="description" content="连接 Google AI 套餐自带的 Colab 云端显卡，在本地浏览器中完成文生视频、参数调优与本地作品管理。" />
+  <title>Happy Video Studio — 准实时数字人老师 & 云端文生视频</title>
+  <meta name="description" content="连接 Google AI 套餐自带的 Colab 云端显卡，提供准实时数字人老师问答与 Wan2.1 文生视频工作台。" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -22,26 +22,138 @@
           </svg>
         </span>
         <div class="brand-text">
-          <h1>Happy Video Studio</h1>
-          <span class="brand-sub">Colab Cloud GPU · Wan2.1</span>
+          <h1>Happy Studio</h1>
         </div>
       </div>
 
+      <!-- 模式切换 -->
+      <nav class="mode-tabs" aria-label="功能模式">
+        <button id="tab-avatar" class="mode-tab is-active" type="button" data-mode="avatar">
+          数字人老师
+        </button>
+        <button id="tab-t2v" class="mode-tab" type="button" data-mode="t2v">
+          文生视频
+        </button>
+      </nav>
+
       <div class="topbar-actions">
-        <button id="btn-open-config" class="status-btn" type="button" title="配置 Google Colab 云端显卡地址与密钥">
+        <button id="btn-open-config" class="status-btn" type="button" title="配置 Colab 云端显卡与大模型参数">
           <span id="status-dot" class="status-dot is-offline"></span>
-          <span id="status-label">未配置 Colab</span>
+          <span id="status-label">配置连接</span>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/>
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
           </svg>
         </button>
       </div>
     </header>
 
-    <!-- 主工作区 -->
-    <main class="workspace">
-      <!-- 左侧：创作与参数面板 -->
+    <!-- ================= 模式 1：数字人老师（准实时对话） ================= -->
+    <main id="view-avatar" class="avatar-workspace">
+      <!-- 左侧：数字人主讲台 -->
+      <section class="avatar-stage-col">
+        <div class="avatar-stage-card">
+          <div class="avatar-viewport">
+            <!-- 底层：待机循环视频 -->
+            <video id="avatar-idle" class="avatar-layer is-visible" loop muted playsinline autoplay></video>
+            <!-- 双缓冲说话槽位 A / B，实现句与句之间零黑屏无缝切换 -->
+            <video id="avatar-slot-a" class="avatar-layer" playsinline></video>
+            <video id="avatar-slot-b" class="avatar-layer" playsinline></video>
+
+            <!-- 未连接待机占位 -->
+            <div id="avatar-placeholder" class="avatar-placeholder">
+              <div class="empty-icon" aria-hidden="true">
+                <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <circle cx="12" cy="8" r="4"/>
+                  <path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6"/>
+                </svg>
+              </div>
+              <h2>数字人老师待机中</h2>
+              <p>连接 Colab 中的 <code>colab_avatar_server.ipynb</code> 与大模型 Key 后，即可 2~4 秒准实时语音讲解。</p>
+              <button id="btn-avatar-setup" class="secondary-btn" type="button">配置数字人连接</button>
+            </div>
+
+            <!-- 左上角实时状态与延迟 -->
+            <div class="avatar-hud-top">
+              <span id="avatar-state-badge" class="hud-badge">待机中</span>
+              <span id="avatar-latency-badge" class="hud-badge mono-meta is-hidden">首句 0.0s</span>
+            </div>
+
+            <!-- 底部实时字幕 -->
+            <div id="avatar-subtitle" class="avatar-subtitle is-hidden"></div>
+          </div>
+
+          <!-- 讲台底部控制栏 -->
+          <div class="avatar-toolbar">
+            <div class="avatar-toolbar-left">
+              <label class="icon-btn" for="input-teacher-file" title="上传一段 5~10 秒正面人脸 mp4 视频作为老师形象">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="17 8 12 3 7 8"/>
+                  <line x1="12" y1="3" x2="12" y2="15"/>
+                </svg>
+                <span id="upload-teacher-label">更换老师形象 (.mp4)</span>
+              </label>
+              <input id="input-teacher-file" type="file" accept="video/mp4,video/quicktime" class="is-hidden" />
+            </div>
+
+            <div class="avatar-toolbar-right">
+              <button id="btn-avatar-stop" class="icon-btn is-danger" type="button" disabled>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                  <rect x="6" y="6" width="12" height="12" rx="2"/>
+                </svg>
+                <span>打断讲话</span>
+              </button>
+              <button id="btn-avatar-clear" class="icon-btn" type="button">清空对话</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 右侧：实时问答交互区 -->
+      <aside class="chat-panel" aria-label="课堂提问面板">
+        <div class="chat-header">
+          <div>
+            <h3>实时课堂问答</h3>
+            <span class="mono-meta">按句流式合成 · 边说边播</span>
+          </div>
+          <span id="chat-queue-meta" class="mono-meta">空闲</span>
+        </div>
+
+        <div id="chat-messages" class="chat-messages">
+          <div class="chat-welcome">
+            <p>向数字人老师提问任何知识点，老师会在几秒内开口讲解。你可以直接打字，或点击下方麦克风语音提问。</p>
+            <div class="preset-row">
+              <button type="button" class="preset-chip avatar-quick" data-q="请用最通俗的例子，两句话解释什么是量子纠缠？">解释量子纠缠</button>
+              <button type="button" class="preset-chip avatar-quick" data-q="请用生活中的例子帮我理解牛顿第二定律。">牛顿第二定律</button>
+              <button type="button" class="preset-chip avatar-quick" data-q="用简单明了的方式讲讲大模型里的 Attention 注意力机制。">Attention 机制</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="chat-composer">
+          <div class="chat-input-row">
+            <button id="btn-mic" class="mic-btn" type="button" title="按住或点击语音提问（浏览器语音识别）">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="9" y="2" width="6" height="12" rx="3"/>
+                <path d="M5 10a7 7 0 0 0 14 0"/>
+                <line x1="12" y1="17" x2="12" y2="22"/>
+              </svg>
+            </button>
+            <textarea
+              id="avatar-question-input"
+              class="textarea chat-textarea"
+              rows="2"
+              placeholder="输入问题，按 Enter 发送给数字人老师……"
+            ></textarea>
+            <button id="btn-avatar-send" class="primary-btn send-btn" type="button">提问</button>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- ================= 模式 2：文生视频（Wan2.1） ================= -->
+    <main id="view-t2v" class="workspace is-hidden">
       <aside class="composer" aria-label="视频生成参数">
         <div class="panel-section">
           <div class="label-row">
@@ -52,14 +164,14 @@
             id="prompt-input"
             class="textarea"
             rows="5"
-            placeholder="描述你想生成的画面、主体动作、运镜与光影，支持中英文……&#10;例如：一只橘猫戴着墨镜，在夕阳下的海滩上踩着滑板滑行，电影级光影，慢动作"
+            placeholder="描述你想生成的画面、主体动作、运镜与光影，支持中英文……"
           ></textarea>
 
           <div class="preset-row" aria-label="灵感预设">
-            <button type="button" class="preset-chip" data-prompt="一只橘猫戴着墨镜，在夕阳下的海滩上踩着滑板滑行，海浪翻涌，电影级金色逆光，慢动作，高清细节">海滩橘猫</button>
-            <button type="button" class="preset-chip" data-prompt="赛博朋克雨夜的东京街头，霓虹灯在潮湿路面反射出流动光影，镜头缓缓向前推进，电影宽银幕质感">赛博雨夜</button>
-            <button type="button" class="preset-chip" data-prompt="中国水墨风格，云雾缭绕的青绿山水之间，一叶扁舟顺流而下，丹顶鹤掠过水面，柔和自然光">水墨山水</button>
-            <button type="button" class="preset-chip" data-prompt="微距特写，热拿铁咖啡缓缓注入玻璃杯，丝滑奶泡旋转扩散，温暖午后阳光洒在木桌上，浅景深">微距咖啡</button>
+            <button type="button" class="preset-chip t2v-preset" data-prompt="一只橘猫戴着墨镜，在夕阳下的海滩上踩着滑板滑行，海浪翻涌，电影级金色逆光，慢动作，高清细节">海滩橘猫</button>
+            <button type="button" class="preset-chip t2v-preset" data-prompt="赛博朋克雨夜的东京街头，霓虹灯在潮湿路面反射出流动光影，镜头缓缓向前推进，电影宽银幕质感">赛博雨夜</button>
+            <button type="button" class="preset-chip t2v-preset" data-prompt="中国水墨风格，云雾缭绕的青绿山水之间，一叶扁舟顺流而下，丹顶鹤掠过水面，柔和自然光">水墨山水</button>
+            <button type="button" class="preset-chip t2v-preset" data-prompt="微距特写，热拿铁咖啡缓缓注入玻璃杯，丝滑奶泡旋转扩散，温暖午后阳光洒在木桌上，浅景深">微距咖啡</button>
           </div>
         </div>
 
@@ -70,27 +182,20 @@
               <path d="m6 9 6 6 6-6"/>
             </svg>
           </summary>
-          <textarea
-            id="negative-input"
-            class="textarea textarea-sm"
-            rows="2"
-          >画面模糊，畸形，低画质，静止不动，闪烁，水印，文字乱码</textarea>
+          <textarea id="negative-input" class="textarea textarea-sm" rows="2">画面模糊，畸形，低画质，静止不动，闪烁，水印，文字乱码</textarea>
         </details>
 
         <div class="panel-section">
           <span class="field-label">画幅比例</span>
           <div id="aspect-group" class="segmented" role="radiogroup" aria-label="画幅比例">
             <button type="button" class="seg-btn is-active" data-width="832" data-height="480">
-              <strong>16:9</strong>
-              <span>832×480</span>
+              <strong>16:9</strong><span>832×480</span>
             </button>
             <button type="button" class="seg-btn" data-width="480" data-height="832">
-              <strong>9:16</strong>
-              <span>480×832</span>
+              <strong>9:16</strong><span>480×832</span>
             </button>
             <button type="button" class="seg-btn" data-width="640" data-height="640">
-              <strong>1:1</strong>
-              <span>640×640</span>
+              <strong>1:1</strong><span>640×640</span>
             </button>
           </div>
         </div>
@@ -98,18 +203,9 @@
         <div class="panel-section">
           <span class="field-label">视频时长（16 fps）</span>
           <div id="frames-group" class="segmented" role="radiogroup" aria-label="视频时长">
-            <button type="button" class="seg-btn" data-frames="33">
-              <strong>约 2 秒</strong>
-              <span>33 帧 · 快速</span>
-            </button>
-            <button type="button" class="seg-btn" data-frames="49">
-              <strong>约 3 秒</strong>
-              <span>49 帧 · 均衡</span>
-            </button>
-            <button type="button" class="seg-btn is-active" data-frames="81">
-              <strong>约 5 秒</strong>
-              <span>81 帧 · 完整</span>
-            </button>
+            <button type="button" class="seg-btn" data-frames="33"><strong>约 2 秒</strong><span>33 帧</span></button>
+            <button type="button" class="seg-btn" data-frames="49"><strong>约 3 秒</strong><span>49 帧</span></button>
+            <button type="button" class="seg-btn is-active" data-frames="81"><strong>约 5 秒</strong><span>81 帧</span></button>
           </div>
         </div>
 
@@ -121,7 +217,6 @@
             </div>
             <input id="steps-range" type="range" min="15" max="50" step="1" value="30" />
           </div>
-
           <div class="slider-item">
             <div class="label-row">
               <label for="cfg-range" class="field-label">提示词引导 (CFG)</label>
@@ -140,7 +235,6 @@
             <kbd class="kbd">⌘↵</kbd>
           </button>
 
-          <!-- 进行中的任务队列 -->
           <div id="queue-panel" class="queue-panel is-hidden" aria-live="polite">
             <div class="queue-header">
               <span>进行中的云端任务</span>
@@ -151,11 +245,9 @@
         </div>
       </aside>
 
-      <!-- 右侧：主监视器 + 本地作品库 -->
       <section class="stage-column">
         <div class="stage-card">
           <div id="stage-viewport" class="stage-viewport">
-            <!-- 空状态 -->
             <div id="stage-empty" class="stage-empty">
               <div class="empty-icon" aria-hidden="true">
                 <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
@@ -168,7 +260,6 @@
               <button id="btn-empty-config" class="secondary-btn" type="button">配置 Colab 连接</button>
             </div>
 
-            <!-- 渲染中状态 -->
             <div id="stage-loading" class="stage-loading is-hidden">
               <div class="loader-ring" aria-hidden="true"></div>
               <div class="loading-meta">
@@ -176,57 +267,26 @@
                 <span id="loading-timer" class="mono-timer">00:00</span>
               </div>
               <p id="loading-prompt" class="loading-prompt"></p>
-              <div class="progress-track" aria-hidden="true">
-                <div class="progress-bar"></div>
-              </div>
+              <div class="progress-track" aria-hidden="true"><div class="progress-bar"></div></div>
             </div>
 
-            <!-- 播放器 -->
             <video id="stage-video" class="stage-video is-hidden" controls autoplay loop playsinline></video>
           </div>
 
-          <!-- 当前视频信息与操作栏 -->
           <div id="stage-bar" class="stage-bar is-hidden">
             <div class="stage-info">
               <p id="stage-prompt" class="stage-prompt-text"></p>
               <div id="stage-specs" class="stage-specs mono-meta"></div>
             </div>
             <div class="stage-controls">
-              <a id="btn-download" class="icon-btn" href="#" download>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                  <polyline points="7 10 12 15 17 10"/>
-                  <line x1="12" y1="15" x2="12" y2="3"/>
-                </svg>
-                <span>下载</span>
-              </a>
-              <button id="btn-reuse" class="icon-btn" type="button">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
-                  <path d="M3 3v5h5"/>
-                  <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
-                  <path d="M16 16h5v5"/>
-                </svg>
-                <span>复用参数</span>
-              </button>
-              <button id="btn-copy-prompt" class="icon-btn" type="button">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <rect x="9" y="9" width="13" height="13" rx="2"/>
-                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-                </svg>
-                <span>复制词</span>
-              </button>
-              <button id="btn-delete" class="icon-btn is-danger" type="button" title="删除本地视频文件">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="3 6 5 6 21 6"/>
-                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
-                </svg>
-              </button>
+              <a id="btn-download" class="icon-btn" href="#" download><span>下载</span></a>
+              <button id="btn-reuse" class="icon-btn" type="button"><span>复用参数</span></button>
+              <button id="btn-copy-prompt" class="icon-btn" type="button"><span>复制词</span></button>
+              <button id="btn-delete" class="icon-btn is-danger" type="button" title="删除本地视频文件">删除</button>
             </div>
           </div>
         </div>
 
-        <!-- 本地作品库 -->
         <div class="library-section">
           <div class="library-header">
             <h3>本地作品库</h3>
@@ -239,38 +299,92 @@
     </main>
   </div>
 
-  <!-- Colab 连接配置弹窗 -->
+  <!-- 统一配置弹窗（数字人老师 + 文生视频） -->
   <div id="config-modal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-    <div class="modal-card">
+    <div class="modal-card modal-wide">
       <div class="modal-header">
-        <h2 id="modal-title">连接 Google Colab 云端显卡</h2>
+        <h2 id="modal-title">云端显卡与模型配置</h2>
         <button id="btn-close-modal" class="close-btn" type="button" aria-label="关闭">×</button>
       </div>
-      <div class="modal-body">
-        <p class="modal-hint">
-          在 Colab 中运行 <code>colab/colab_gpu_server.ipynb</code>，将第 3 格输出的 <code>SERVER_URL</code> 和 <code>API_KEY</code> 填入下方（也可直接整段粘贴自动识别）。
-        </p>
 
-        <div class="form-field">
-          <label for="input-server-url" class="field-label">SERVER_URL</label>
-          <input
-            id="input-server-url"
-            class="text-input mono-input"
-            type="text"
-            placeholder="https://xxxx-xxxx.trycloudflare.com"
-            autocomplete="off"
-          />
+      <div class="modal-tabs">
+        <button type="button" class="modal-tab is-active" data-cfg-tab="avatar">数字人老师（MuseTalk + LLM）</button>
+        <button type="button" class="modal-tab" data-cfg-tab="t2v">文生视频（Wan2.1）</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- 数字人配置页 -->
+        <div id="cfg-pane-avatar" class="cfg-pane">
+          <p class="modal-hint">
+            在 Colab 运行 <code>colab/colab_avatar_server.ipynb</code>，粘贴输出的 <code>AVATAR_SERVER_URL</code> 与 <code>AVATAR_API_KEY</code>，并配置大模型 Key（推荐 Gemini）。
+          </p>
+
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="input-avatar-url" class="field-label">AVATAR_SERVER_URL</label>
+              <input id="input-avatar-url" class="text-input mono-input" type="text" placeholder="https://xxxx.trycloudflare.com" autocomplete="off" />
+            </div>
+            <div class="form-field">
+              <label for="input-avatar-key" class="field-label">AVATAR_API_KEY</label>
+              <input id="input-avatar-key" class="text-input mono-input" type="text" placeholder="Colab 输出的数字人密钥" autocomplete="off" />
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="select-llm-provider" class="field-label">大模型接口</label>
+              <select id="select-llm-provider" class="text-input">
+                <option value="gemini">Google Gemini（推荐）</option>
+                <option value="openai">OpenAI 兼容（DeepSeek / Qwen 等）</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="input-llm-model" class="field-label">模型名称</label>
+              <input id="input-llm-model" class="text-input mono-input" type="text" placeholder="gemini-2.5-flash" />
+            </div>
+          </div>
+
+          <div id="field-llm-base" class="form-field is-hidden">
+            <label for="input-llm-base" class="field-label">OpenAI 兼容 Base URL</label>
+            <input id="input-llm-base" class="text-input mono-input" type="text" placeholder="https://api.deepseek.com/v1" />
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="input-llm-key" class="field-label">大模型 API Key</label>
+              <input id="input-llm-key" class="text-input mono-input" type="password" placeholder="粘贴 Gemini 或 DeepSeek API Key" autocomplete="off" />
+            </div>
+            <div class="form-field">
+              <label for="select-tts-voice" class="field-label">老师音色 (Edge-TTS)</label>
+              <select id="select-tts-voice" class="text-input">
+                <option value="zh-CN-XiaoxiaoNeural">晓晓 · 温暖女老师 (中文)</option>
+                <option value="zh-CN-YunxiNeural">云希 · 阳光男老师 (中文)</option>
+                <option value="zh-CN-XiaoyiNeural">晓伊 · 清晰女声 (中文)</option>
+                <option value="zh-CN-YunyangNeural">云扬 · 专业播音男声 (中文)</option>
+                <option value="en-US-JennyNeural">Jenny · 英语女老师 (English)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label for="input-persona" class="field-label">老师人设与回答风格</label>
+            <textarea id="input-persona" class="textarea textarea-sm" rows="2"></textarea>
+          </div>
         </div>
 
-        <div class="form-field">
-          <label for="input-api-key" class="field-label">API_KEY</label>
-          <input
-            id="input-api-key"
-            class="text-input mono-input"
-            type="text"
-            placeholder="粘贴 Colab 输出的随机密钥"
-            autocomplete="off"
-          />
+        <!-- 文生视频配置页 -->
+        <div id="cfg-pane-t2v" class="cfg-pane is-hidden">
+          <p class="modal-hint">
+            在 Colab 运行 <code>colab/colab_gpu_server.ipynb</code>，将第 3 格输出的 <code>SERVER_URL</code> 和 <code>API_KEY</code> 填入下方。
+          </p>
+          <div class="form-field">
+            <label for="input-server-url" class="field-label">SERVER_URL</label>
+            <input id="input-server-url" class="text-input mono-input" type="text" placeholder="https://xxxx.trycloudflare.com" autocomplete="off" />
+          </div>
+          <div class="form-field">
+            <label for="input-api-key" class="field-label">API_KEY</label>
+            <input id="input-api-key" class="text-input mono-input" type="text" placeholder="粘贴 Colab 输出的随机密钥" autocomplete="off" />
+          </div>
         </div>
 
         <div id="config-feedback" class="config-feedback is-hidden"></div>
@@ -283,7 +397,6 @@
     </div>
   </div>
 
-  <!-- 轻提示 Toast -->
   <div id="toast" class="toast is-hidden" role="status" aria-live="polite"></div>
 
   <script src="/app.js"></script>
