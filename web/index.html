@@ -191,11 +191,11 @@
               <path d="m6 9 6 6 6-6"/>
             </svg>
           </summary>
-          <textarea id="negative-input" class="textarea textarea-sm" rows="2">画面模糊，畸形，低画质，静止不动，闪烁，水印，文字乱码</textarea>
+          <textarea id="negative-input" class="textarea textarea-sm" rows="2">worst quality, inconsistent motion, blurry, jittery, distorted</textarea>
         </details>
 
         <div class="panel-section">
-          <span class="field-label">画幅比例</span>
+          <span class="field-label">画幅比例（32 像素对齐）</span>
           <div id="aspect-group" class="segmented" role="radiogroup" aria-label="画幅比例">
             <button type="button" class="seg-btn is-active" data-width="832" data-height="480">
               <strong>16:9</strong><span>832×480</span>
@@ -210,28 +210,28 @@
         </div>
 
         <div class="panel-section">
-          <span class="field-label">视频时长（16 fps）</span>
+          <span class="field-label">视频时长（LTX-2 · 24 fps 音画同步）</span>
           <div id="frames-group" class="segmented" role="radiogroup" aria-label="视频时长">
-            <button type="button" class="seg-btn" data-frames="33"><strong>约 2 秒</strong><span>33 帧</span></button>
-            <button type="button" class="seg-btn" data-frames="49"><strong>约 3 秒</strong><span>49 帧</span></button>
-            <button type="button" class="seg-btn is-active" data-frames="81"><strong>约 5 秒</strong><span>81 帧</span></button>
+            <button type="button" class="seg-btn" data-frames="49"><strong>约 2 秒</strong><span>49 帧</span></button>
+            <button type="button" class="seg-btn" data-frames="73"><strong>约 3 秒</strong><span>73 帧</span></button>
+            <button type="button" class="seg-btn is-active" data-frames="121"><strong>约 5 秒</strong><span>121 帧</span></button>
           </div>
         </div>
 
         <div class="panel-section sliders-grid">
           <div class="slider-item">
             <div class="label-row">
-              <label for="steps-range" class="field-label">推理步数</label>
-              <span id="steps-val" class="mono-meta">30</span>
+              <label for="steps-range" class="field-label">推理步数（Distilled 自动 8 步）</label>
+              <span id="steps-val" class="mono-meta">8</span>
             </div>
-            <input id="steps-range" type="range" min="15" max="50" step="1" value="30" />
+            <input id="steps-range" type="range" min="4" max="50" step="1" value="8" />
           </div>
           <div class="slider-item">
             <div class="label-row">
-              <label for="cfg-range" class="field-label">提示词引导 (CFG)</label>
-              <span id="cfg-val" class="mono-meta">5.0</span>
+              <label for="cfg-range" class="field-label">提示词引导 CFG（Distilled 自动 1.0）</label>
+              <span id="cfg-val" class="mono-meta">1.0</span>
             </div>
-            <input id="cfg-range" type="range" min="1" max="10" step="0.5" value="5.0" />
+            <input id="cfg-range" type="range" min="1" max="10" step="0.5" value="1.0" />
           </div>
         </div>
 
@@ -321,7 +321,7 @@
 
       <div class="modal-tabs">
         <button type="button" class="modal-tab is-active" data-cfg-tab="avatar">数字人老师（MuseTalk + LLM）</button>
-        <button type="button" class="modal-tab" data-cfg-tab="t2v">文生视频（Wan2.1）</button>
+        <button type="button" class="modal-tab" data-cfg-tab="t2v">文生视频（LTX-2.3 音画同步）</button>
       </div>
 
       <div class="modal-body">

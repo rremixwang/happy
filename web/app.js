@@ -1,12 +1,12 @@
 const state = {
   mode: "avatar", // avatar | t2v
   cfgTab: "avatar",
-  // T2V state
+  // T2V state (LTX-2.3 Distilled 24fps)
   width: 832,
   height: 480,
-  numFrames: 81,
-  steps: 30,
-  guidanceScale: 5.0,
+  numFrames: 121,
+  steps: 8,
+  guidanceScale: 1.0,
   history: [],
   selectedId: null,
   activeJobs: [],
@@ -67,10 +67,10 @@ function updateTopStatus() {
   } else {
     if (state.t2vConnected) {
       dot.classList.add("is-online");
-      label.textContent = "Wan2.1 GPU 已连接";
+      label.textContent = "LTX-2 GPU 已连接";
     } else {
       dot.classList.add("is-offline");
-      label.textContent = "配置 Wan2.1 连接";
+      label.textContent = "配置 LTX-2 连接";
     }
   }
 }
@@ -579,7 +579,7 @@ function renderLibrary() {
   grid.innerHTML = state.history
     .map((item) => {
       const isSelected = item.id === state.selectedId && state.activeJobs.length === 0;
-      const secs = Math.round((item.num_frames || 81) / 16);
+      const secs = Math.round((item.num_frames || 121) / 24);
       return `
         <article class="lib-card ${isSelected ? "is-selected" : ""}" data-id="${escapeHtml(item.id)}">
           <div class="lib-thumb">

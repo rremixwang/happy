@@ -671,8 +671,60 @@ class StudioHandler(http.server.BaseHTTPRequestHandler):
             t0 = time.time()
             try:
                 req_fn = avatar_request if target == "avatar" else colab_request
-                with req_fn("GET", "/system/info", timeout=10) as resp:
-                    info = json.loads(resp.read().decode("utf-8"))
+                raw = None
+                last_err = None
+                for ep in ("/system-info", "/system/info"):
+                    try:
+                        with req_fn("GET", ep, timeout=10) as resp:
+                            raw = json.loads(resp.read().decode("utf-8"))
+                        break
+                    except urllib.error.HTTPError as e:
+                        last_err = e
+                        if e.code == 404:
+                            continue
+                        raise
+                if raw is None:
+                    raise last_err or RuntimeError("远端未提供硬件信息接口")
+
+                # 兼容两种格式：LTX-2 的 /system-info 扁平结构 与 /system/info 嵌套结构
+                if "ram" in raw and isinstance(raw["ram"], dict):
+                    info = raw
+                else:
+                    raw_gpu = raw.get("gpu") or {}
+                    ram_total = float(raw.get("ram_total_gb") or 0)
+                    ram_avail = float(raw.get("ram_available_gb") or 0)
+                    disk_total = float(raw.get("disk_total_gb") or 0)
+                    disk_free = float(raw.get("disk_free_gb") or 0)
+                    info = {
+                        "gpu": {
+                            "available": bool(raw_gpu),
+                            "name": raw_gpu.get("name", "无 GPU"),
+                            "vram_used_gb": raw_gpu.get("vram_used_gb", 0),
+                            "vram_total_gb": raw_gpu.get("vram_total_gb", 0),
+                            "util_pct": raw_gpu.get("util_pct"),
+                            "temp_c": raw_gpu.get("temp_c"),
+                            "driver": "BF16 支持" if raw_gpu.get("bf16") else "-",
+                            "cuda": raw_gpu.get("cuda", "-"),
+                        },
+                        "cpu": {"model": "Cloud vCPU", "cores": raw.get("cpu_cores", "-")},
+                        "ram": {
+                            "used_gb": round(max(0.0, ram_total - ram_avail), 1),
+                            "total_gb": round(ram_total, 1),
+                        },
+                        "disk": {
+                            "used_gb": round(max(0.0, disk_total - disk_free), 1),
+                            "total_gb": round(disk_total, 1),
+                        },
+                        "runtime": {
+                            "os": "Google Colab Linux",
+                            "python": "-",
+                            "torch": "-",
+                            "hostname": "colab-gpu",
+                            "uptime_sec": 0,
+                            "model": "LTX-2.3 Distilled (24fps 音画同步)" if target == "t2v" else "MuseTalk 1.5",
+                        },
+                    }
+
                 info["ping_ms"] = int((time.time() - t0) * 1000)
                 info["target"] = target
                 self.send_json({"ok": True, "info": info})
@@ -683,7 +735,7 @@ class StudioHandler(http.server.BaseHTTPRequestHandler):
                     self.send_json(
                         {
                             "ok": False,
-                            "error": "当前 Colab 服务端是旧版本，请拉取最新 colab 笔记本重新运行第 3 格即可查看完整硬件信息。",
+                            "error": "当前 Colab 服务端未开启 /system-info 接口，请更新第 3 格代码后重试。",
                         },
                         status=404,
                     )
@@ -786,14 +838,14 @@ class StudioHandler(http.server.BaseHTTPRequestHandler):
                     "negative_prompt": str(
                         body.get(
                             "negative_prompt",
-                            "画面模糊，畸形，低画质，静止不动，闪烁，水印，文字乱码",
+                            "worst quality, inconsistent motion, blurry, jittery, distorted",
                         )
                     ),
                     "width": int(body.get("width", 832)),
                     "height": int(body.get("height", 480)),
-                    "num_frames": int(body.get("num_frames", 81)),
-                    "num_inference_steps": int(body.get("num_inference_steps", 30)),
-                    "guidance_scale": float(body.get("guidance_scale", 5.0)),
+                    "num_frames": int(body.get("num_frames", 121)),
+                    "num_inference_steps": int(body.get("num_inference_steps", 8)),
+                    "guidance_scale": float(body.get("guidance_scale", 1.0)),
                 }
 
                 with colab_request("POST", "/submit", payload=payload, timeout=30) as resp:
