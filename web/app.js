@@ -808,6 +808,29 @@ function bindEvents() {
     }
   });
 
+  // 同步本地与云端视频
+  $("btn-sync-colab").addEventListener("click", async () => {
+    const btn = $("btn-sync-colab");
+    btn.disabled = true;
+    btn.textContent = "同步中…";
+    try {
+      const res = await fetch("/api/sync-colab", { method: "POST" });
+      const data = await res.json();
+      await loadHistory();
+      if (res.ok && data.ok) {
+        showToast(data.synced > 0 ? `已从云端同步 ${data.synced} 条视频` : "已是最新，已扫描本地目录");
+      } else {
+        showToast(data.error || "已重新扫描本地 ./videos/ 目录");
+      }
+    } catch {
+      await loadHistory();
+      showToast("已重新扫描本地 ./videos/ 目录");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "同步视频";
+    }
+  });
+
   // 云端硬件详情弹窗
   $("btn-open-hw").addEventListener("click", openHardwareModal);
   $("btn-close-hw").addEventListener("click", closeHardwareModal);

@@ -299,7 +299,10 @@
         <div class="library-section">
           <div class="library-header">
             <h3>本地作品库</h3>
-            <span id="library-count" class="mono-meta">0 条视频</span>
+            <div class="avatar-toolbar-right">
+              <button id="btn-sync-colab" class="icon-btn" type="button" title="扫描本地 ./videos/ 并从 Colab 拉取未下载的视频">同步视频</button>
+              <span id="library-count" class="mono-meta">0 条视频</span>
+            </div>
           </div>
           <div id="library-grid" class="library-grid"></div>
           <p id="library-empty" class="library-empty">暂无本地视频。生成完成后会自动保存在这里。</p>

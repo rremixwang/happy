@@ -85,14 +85,52 @@ def save_config(updates: dict) -> dict:
         return cfg
 
 
-def load_history() -> list:
+def _read_history_unlocked() -> list:
+    items = []
     if HISTORY_PATH.exists():
         try:
-            items = json.loads(HISTORY_PATH.read_text(encoding="utf-8"))
-            return [it for it in items if (VIDEOS_DIR / it["filename"]).exists()]
+            raw = json.loads(HISTORY_PATH.read_text(encoding="utf-8"))
+            if isinstance(raw, list):
+                items = [it for it in raw if (VIDEOS_DIR / it.get("filename", "")).exists()]
+        except Exception:
+            items = []
+
+    known_files = {it.get("filename") for it in items}
+    discovered = False
+    for mp4 in sorted(VIDEOS_DIR.glob("*.mp4"), key=lambda p: p.stat().st_mtime, reverse=True):
+        if mp4.name.startswith(".") or mp4.name in known_files:
+            continue
+        discovered = True
+        items.append(
+            {
+                "id": mp4.stem,
+                "filename": mp4.name,
+                "url": f"/videos/{mp4.name}",
+                "local_path": str(mp4),
+                "prompt": f"本地已生成视频 ({mp4.stem})",
+                "negative_prompt": "",
+                "width": 832,
+                "height": 480,
+                "num_frames": 81,
+                "num_inference_steps": 30,
+                "guidance_scale": 5.0,
+                "elapsed": 0,
+                "created_at": int(mp4.stat().st_mtime),
+            }
+        )
+
+    items.sort(key=lambda x: x.get("created_at", 0), reverse=True)
+    if discovered:
+        try:
+            HISTORY_PATH.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
         except Exception:
             pass
-    return []
+    return items
+
+
+def load_history() -> list:
+    with data_lock:
+        return _read_history_unlocked()
 
 
 def save_history(items: list) -> None:
@@ -104,10 +142,81 @@ def save_history(items: list) -> None:
 
 
 def prepend_history(entry: dict) -> None:
-    items = load_history()
-    items = [it for it in items if it.get("id") != entry.get("id")]
-    items.insert(0, entry)
-    save_history(items)
+    with data_lock:
+        items = _read_history_unlocked()
+        items = [it for it in items if it.get("id") != entry.get("id")]
+        items.insert(0, entry)
+        HISTORY_PATH.write_text(
+            json.dumps(items, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+
+download_lock = threading.Lock()
+
+
+def download_and_record_job(job_id: str) -> dict:
+    """将 Colab 已完成的视频下载到本地 ./videos/ 并写入 history.json（幂等、线程安全）"""
+    filename = f"{job_id}.mp4"
+    local_path = VIDEOS_DIR / filename
+
+    with download_lock:
+        if not local_path.exists():
+            with colab_request("GET", f"/download/{job_id}", timeout=180) as dl:
+                tmp_path = VIDEOS_DIR / f".{filename}.part"
+                with open(tmp_path, "wb") as f:
+                    while True:
+                        chunk = dl.read(65536)
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                tmp_path.replace(local_path)
+
+        meta = active_jobs.pop(job_id, None)
+        # 如果已经在 history 里且没有新 meta，直接返回已有记录
+        if meta is None:
+            for it in load_history():
+                if it.get("id") == job_id:
+                    return it
+            meta = {}
+
+        entry = {
+            "id": job_id,
+            "filename": filename,
+            "url": f"/videos/{filename}",
+            "local_path": str(local_path),
+            "prompt": meta.get("prompt", f"云端视频 ({job_id})"),
+            "negative_prompt": meta.get("negative_prompt", ""),
+            "width": meta.get("width", 832),
+            "height": meta.get("height", 480),
+            "num_frames": meta.get("num_frames", 81),
+            "num_inference_steps": meta.get("num_inference_steps", 30),
+            "guidance_scale": meta.get("guidance_scale", 5.0),
+            "elapsed": round(time.time() - meta.get("created_at", time.time()), 1) if meta.get("created_at") else 0,
+            "created_at": int(time.time()),
+        }
+        prepend_history(entry)
+        return entry
+
+
+def watch_job_background(job_id: str) -> None:
+    """后台兜底轮询：即使刷新或关闭网页，也自动把 Colab 生成完的视频下载到本地"""
+    for _ in range(360):  # 最多盯 30 分钟
+        time.sleep(5)
+        if job_id not in active_jobs:
+            return
+        try:
+            with colab_request("GET", f"/status/{job_id}", timeout=15) as resp:
+                st = json.loads(resp.read().decode("utf-8"))
+            status_val = st.get("status")
+            if status_val == "done":
+                download_and_record_job(job_id)
+                return
+            if status_val == "error":
+                active_jobs.pop(job_id, None)
+                return
+        except Exception:
+            continue
 
 
 def remote_request(server_url: str, api_key: str, method: str, path: str, payload=None, raw_body=None, content_type=None, timeout: int = 30):
@@ -600,40 +709,11 @@ class StudioHandler(http.server.BaseHTTPRequestHandler):
                 return
 
             if st.get("status") == "done":
-                filename = f"{job_id}.mp4"
-                local_path = VIDEOS_DIR / filename
-                if not local_path.exists():
-                    try:
-                        with colab_request("GET", f"/download/{job_id}", timeout=180) as dl:
-                            tmp_path = VIDEOS_DIR / f".{filename}.part"
-                            with open(tmp_path, "wb") as f:
-                                while True:
-                                    chunk = dl.read(65536)
-                                    if not chunk:
-                                        break
-                                    f.write(chunk)
-                            tmp_path.replace(local_path)
-                    except Exception as e:
-                        self.send_json({"status": "error", "error": f"视频下载失败：{e}"}, status=502)
-                        return
-
-                meta = active_jobs.pop(job_id, {})
-                entry = {
-                    "id": job_id,
-                    "filename": filename,
-                    "url": f"/videos/{filename}",
-                    "local_path": str(local_path),
-                    "prompt": meta.get("prompt", ""),
-                    "negative_prompt": meta.get("negative_prompt", ""),
-                    "width": meta.get("width", 832),
-                    "height": meta.get("height", 480),
-                    "num_frames": meta.get("num_frames", 81),
-                    "num_inference_steps": meta.get("num_inference_steps", 30),
-                    "guidance_scale": meta.get("guidance_scale", 5.0),
-                    "elapsed": round(time.time() - meta.get("created_at", time.time()), 1),
-                    "created_at": int(time.time()),
-                }
-                prepend_history(entry)
+                try:
+                    entry = download_and_record_job(job_id)
+                except Exception as e:
+                    self.send_json({"status": "error", "error": f"视频下载失败：{e}"}, status=502)
+                    return
                 self.send_json({"status": "done", "item": entry})
                 return
 
@@ -721,6 +801,7 @@ class StudioHandler(http.server.BaseHTTPRequestHandler):
 
                 job_id = res["job_id"]
                 active_jobs[job_id] = {**payload, "created_at": time.time()}
+                threading.Thread(target=watch_job_background, args=(job_id,), daemon=True).start()
                 self.send_json({"job_id": job_id, "status": "queued"})
             except ValueError as e:
                 self.send_json({"error": str(e)}, status=400)
@@ -729,6 +810,34 @@ class StudioHandler(http.server.BaseHTTPRequestHandler):
                 self.send_json({"error": f"Colab 服务拒绝请求 (HTTP {e.code})：{detail}"}, status=502)
             except Exception as e:
                 self.send_json({"error": f"无法连接 Colab 服务：{e}"}, status=502)
+            return
+
+        if path == "/api/sync-colab":
+            try:
+                with colab_request("GET", "/list", timeout=15) as resp:
+                    remote = json.loads(resp.read().decode("utf-8"))
+                synced = 0
+                for item in remote.get("items", []):
+                    jid = item.get("id")
+                    if not jid:
+                        continue
+                    local_path = VIDEOS_DIR / f"{jid}.mp4"
+                    if not local_path.exists():
+                        if jid not in active_jobs and item.get("prompt"):
+                            active_jobs[jid] = {"prompt": item.get("prompt")}
+                        download_and_record_job(jid)
+                        synced += 1
+                self.send_json({"ok": True, "synced": synced, "items": load_history()})
+            except urllib.error.HTTPError as e:
+                if e.code == 404:
+                    self.send_json(
+                        {"ok": False, "error": "当前 Colab 第 3 格是旧版，暂不支持列出云端历史；已自动扫描本地 ./videos/ 目录。"},
+                        status=404,
+                    )
+                else:
+                    self.send_json({"ok": False, "error": f"同步失败 (HTTP {e.code})"}, status=502)
+            except Exception as e:
+                self.send_json({"ok": False, "error": f"同步失败：{e}"}, status=502)
             return
 
         self.send_json({"error": "Not found"}, status=404)
