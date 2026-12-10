@@ -82,6 +82,7 @@ function switchMode(mode) {
   $("view-avatar").classList.toggle("is-hidden", mode !== "avatar");
   $("view-t2v").classList.toggle("is-hidden", mode !== "t2v");
   updateTopStatus();
+  fetchHardwareInfo(true);
 }
 
 function switchConfigTab(tab) {
@@ -200,6 +201,7 @@ async function saveAndTestConfig(closeOnSuccess) {
         state.t2vConnected = true;
       }
       updateTopStatus();
+      fetchHardwareInfo(true);
       setConfigFeedback(true, data.message || "连接成功！");
       if (closeOnSuccess) {
         setTimeout(() => {
@@ -806,6 +808,15 @@ function bindEvents() {
     }
   });
 
+  // 云端硬件详情弹窗
+  $("btn-open-hw").addEventListener("click", openHardwareModal);
+  $("btn-close-hw").addEventListener("click", closeHardwareModal);
+  $("btn-hw-done").addEventListener("click", closeHardwareModal);
+  $("btn-hw-refresh").addEventListener("click", () => fetchHardwareInfo(false));
+  $("hw-modal").addEventListener("click", (e) => {
+    if (e.target === $("hw-modal")) closeHardwareModal();
+  });
+
   setInterval(() => {
     if (state.activeJobs.length > 0) {
       renderQueue();
@@ -816,8 +827,98 @@ function bindEvents() {
   }, 1000);
 }
 
+let hwPollTimer = null;
+
+function formatUptime(sec) {
+  const s = Math.max(0, Number(sec) || 0);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  return h > 0 ? `${h}小时 ${m}分 ${r}秒` : `${m}分 ${r}秒`;
+}
+
+async function fetchHardwareInfo(silent = false) {
+  const target = state.mode;
+  const errEl = $("hw-error");
+  const contentEl = $("hw-content");
+  try {
+    const res = await fetch(`/api/system-info?target=${encodeURIComponent(target)}`);
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      if (!silent) {
+        errEl.textContent = data.error || "无法获取云端硬件信息";
+        errEl.classList.remove("is-hidden");
+        contentEl.classList.add("is-hidden");
+      }
+      $("hw-btn-label").textContent = "云端硬件";
+      return;
+    }
+
+    const info = data.info;
+    const gpu = info.gpu || {};
+    const ram = info.ram || {};
+    const disk = info.disk || {};
+    const cpu = info.cpu || {};
+    const rt = info.runtime || {};
+
+    // 更新顶栏简明胶囊（例如 NVIDIA L4 · 6.2/22.5G）
+    const shortGpu = (gpu.name || "GPU").replace(/^NVIDIA\s+/i, "").replace(/\s+PCIE$/i, "");
+    $("hw-btn-label").textContent = gpu.available
+      ? `${shortGpu} · ${gpu.vram_used_gb}/${gpu.vram_total_gb}G`
+      : "CPU 运行时";
+
+    errEl.classList.add("is-hidden");
+    contentEl.classList.remove("is-hidden");
+
+    $("hw-gpu-name").textContent = gpu.name || "未检测到 GPU";
+    $("hw-gpu-temp").textContent = `温度 ${gpu.temp_c ?? "-"}°C`;
+    $("hw-gpu-util").textContent = `利用率 ${gpu.util_pct ?? "-"}%`;
+    $("hw-ping").textContent = `延迟 ${info.ping_ms ?? "-"}ms`;
+
+    const pct = (u, t) => (t > 0 ? Math.min(100, Math.round((u / t) * 100)) : 0);
+
+    const vramPct = pct(gpu.vram_used_gb, gpu.vram_total_gb);
+    $("hw-vram-text").textContent = `${gpu.vram_used_gb} / ${gpu.vram_total_gb} GB (${vramPct}%)`;
+    $("hw-vram-bar").style.width = `${vramPct}%`;
+
+    const ramPct = pct(ram.used_gb, ram.total_gb);
+    $("hw-ram-text").textContent = `${ram.used_gb} / ${ram.total_gb} GB (${ramPct}%)`;
+    $("hw-ram-bar").style.width = `${ramPct}%`;
+
+    const diskPct = pct(disk.used_gb, disk.total_gb);
+    $("hw-disk-text").textContent = `${disk.used_gb} / ${disk.total_gb} GB (${diskPct}%)`;
+    $("hw-disk-bar").style.width = `${diskPct}%`;
+
+    $("hw-cpu").textContent = `${cpu.model || "-"} (${cpu.cores || "-"} 核)`;
+    $("hw-model").textContent = rt.model || "-";
+    $("hw-cuda").textContent = `CUDA ${gpu.cuda || "-"} · Driver ${gpu.driver || "-"}`;
+    $("hw-py").textContent = `Python ${rt.python || "-"} · PyTorch ${rt.torch || "-"}`;
+    $("hw-os").textContent = `${rt.os || "-"} (${rt.hostname || "-"})`;
+    $("hw-uptime").textContent = formatUptime(rt.uptime_sec);
+  } catch (err) {
+    if (!silent) {
+      errEl.textContent = `获取失败：${err.message}`;
+      errEl.classList.remove("is-hidden");
+      contentEl.classList.add("is-hidden");
+    }
+  }
+}
+
+function openHardwareModal() {
+  $("hw-modal").classList.remove("is-hidden");
+  fetchHardwareInfo(false);
+  clearInterval(hwPollTimer);
+  hwPollTimer = setInterval(() => fetchHardwareInfo(false), 5000);
+}
+
+function closeHardwareModal() {
+  $("hw-modal").classList.add("is-hidden");
+  clearInterval(hwPollTimer);
+  hwPollTimer = null;
+}
+
 window.addEventListener("DOMContentLoaded", () => {
   bindEvents();
-  loadConfigAndTest();
+  loadConfigAndTest().then(() => fetchHardwareInfo(true));
   loadHistory();
 });

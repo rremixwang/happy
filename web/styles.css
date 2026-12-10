@@ -977,6 +977,104 @@ code {
   z-index: 60;
 }
 
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 云端机器硬件监控面板 */
+.hw-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.hw-hero {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hw-hero-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hw-gpu-title {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--accent);
+  letter-spacing: -0.01em;
+}
+
+.hw-hero-stats {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-secondary);
+}
+
+.hw-meters {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hw-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.meter-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--bg-elevated);
+  overflow: hidden;
+}
+
+.meter-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: var(--accent);
+  transition: width 0.3s ease;
+}
+
+.hw-specs-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.hw-spec-item {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.hw-spec-item dt {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-bottom: 3px;
+}
+
+.hw-spec-item dd {
+  margin: 0;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
 .is-hidden { display: none !important; }
 
 @media (max-width: 1024px) {
@@ -989,7 +1087,8 @@ code {
     height: 460px;
     min-height: 420px;
   }
-  .form-grid-2 {
+  .form-grid-2,
+  .hw-specs-grid {
     grid-template-columns: 1fr;
   }
 }

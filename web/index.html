@@ -37,6 +37,15 @@
       </nav>
 
       <div class="topbar-actions">
+        <button id="btn-open-hw" class="status-btn" type="button" title="查看 Google 云端机器显卡、显存、CPU 与内存详情">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="4" y="4" width="16" height="16" rx="2"/>
+            <rect x="9" y="9" width="6" height="6"/>
+            <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/>
+          </svg>
+          <span id="hw-btn-label" class="mono-meta">云端硬件</span>
+        </button>
+
         <button id="btn-open-config" class="status-btn" type="button" title="配置 Colab 云端显卡与大模型参数">
           <span id="status-dot" class="status-dot is-offline"></span>
           <span id="status-label">配置连接</span>
@@ -393,6 +402,98 @@
       <div class="modal-footer">
         <button id="btn-test-conn" class="secondary-btn" type="button">测试连接</button>
         <button id="btn-save-config" class="primary-btn btn-compact" type="button">保存并连接</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 云端机器硬件详情弹窗 -->
+  <div id="hw-modal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="hw-modal-title">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <div>
+          <h2 id="hw-modal-title">云端机器硬件与实时状态</h2>
+          <span id="hw-subtitle" class="mono-meta">每 5 秒自动刷新</span>
+        </div>
+        <button id="btn-close-hw" class="close-btn" type="button" aria-label="关闭">×</button>
+      </div>
+
+      <div class="modal-body">
+        <div id="hw-error" class="config-feedback is-err is-hidden"></div>
+
+        <div id="hw-content" class="hw-content">
+          <!-- GPU 卡片 -->
+          <div class="hw-hero">
+            <div class="hw-hero-main">
+              <span class="field-label">显卡型号 (GPU)</span>
+              <strong id="hw-gpu-name" class="hw-gpu-title">检测中…</strong>
+            </div>
+            <div class="hw-hero-stats mono-meta">
+              <span id="hw-gpu-temp">温度 -°C</span>
+              <span id="hw-gpu-util">利用率 -%</span>
+              <span id="hw-ping">延迟 -ms</span>
+            </div>
+          </div>
+
+          <!-- 三条资源条 -->
+          <div class="hw-meters">
+            <div class="hw-meter">
+              <div class="label-row">
+                <span class="field-label">显存 (VRAM)</span>
+                <span id="hw-vram-text" class="mono-meta">- / - GB</span>
+              </div>
+              <div class="meter-track"><div id="hw-vram-bar" class="meter-fill" style="width:0%"></div></div>
+            </div>
+
+            <div class="hw-meter">
+              <div class="label-row">
+                <span class="field-label">系统内存 (RAM)</span>
+                <span id="hw-ram-text" class="mono-meta">- / - GB</span>
+              </div>
+              <div class="meter-track"><div id="hw-ram-bar" class="meter-fill" style="width:0%"></div></div>
+            </div>
+
+            <div class="hw-meter">
+              <div class="label-row">
+                <span class="field-label">云端磁盘 (/content)</span>
+                <span id="hw-disk-text" class="mono-meta">- / - GB</span>
+              </div>
+              <div class="meter-track"><div id="hw-disk-bar" class="meter-fill" style="width:0%"></div></div>
+            </div>
+          </div>
+
+          <!-- 详细规格表 -->
+          <dl class="hw-specs-grid">
+            <div class="hw-spec-item">
+              <dt>CPU 处理器</dt>
+              <dd id="hw-cpu" class="mono-meta">-</dd>
+            </div>
+            <div class="hw-spec-item">
+              <dt>当前运行模型 / 引擎</dt>
+              <dd id="hw-model" class="mono-meta">-</dd>
+            </div>
+            <div class="hw-spec-item">
+              <dt>CUDA / 驱动版本</dt>
+              <dd id="hw-cuda" class="mono-meta">-</dd>
+            </div>
+            <div class="hw-spec-item">
+              <dt>Python / PyTorch</dt>
+              <dd id="hw-py" class="mono-meta">-</dd>
+            </div>
+            <div class="hw-spec-item">
+              <dt>操作系统 / 主机名</dt>
+              <dd id="hw-os" class="mono-meta">-</dd>
+            </div>
+            <div class="hw-spec-item">
+              <dt>服务已运行时长</dt>
+              <dd id="hw-uptime" class="mono-meta">-</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-hw-refresh" class="secondary-btn" type="button">立即刷新</button>
+        <button id="btn-hw-done" class="primary-btn btn-compact" type="button">关闭</button>
       </div>
     </div>
   </div>

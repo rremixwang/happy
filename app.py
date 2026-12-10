@@ -557,6 +557,35 @@ class StudioHandler(http.server.BaseHTTPRequestHandler):
                 self.send_json({"error": str(e)}, status=502)
             return
 
+        if path == "/api/system-info":
+            target = query.get("target", ["avatar"])[0]
+            t0 = time.time()
+            try:
+                req_fn = avatar_request if target == "avatar" else colab_request
+                with req_fn("GET", "/system/info", timeout=10) as resp:
+                    info = json.loads(resp.read().decode("utf-8"))
+                info["ping_ms"] = int((time.time() - t0) * 1000)
+                info["target"] = target
+                self.send_json({"ok": True, "info": info})
+            except ValueError as e:
+                self.send_json({"ok": False, "error": str(e)}, status=400)
+            except urllib.error.HTTPError as e:
+                if e.code == 404:
+                    self.send_json(
+                        {
+                            "ok": False,
+                            "error": "当前 Colab 服务端是旧版本，请拉取最新 colab 笔记本重新运行第 3 格即可查看完整硬件信息。",
+                        },
+                        status=404,
+                    )
+                elif e.code == 401:
+                    self.send_json({"ok": False, "error": "API Key 校验失败"}, status=401)
+                else:
+                    self.send_json({"ok": False, "error": f"远端返回 HTTP {e.code}"}, status=502)
+            except Exception as e:
+                self.send_json({"ok": False, "error": f"无法获取云端硬件信息：{e}"}, status=502)
+            return
+
         if path == "/api/history":
             self.send_json({"items": load_history()})
             return
