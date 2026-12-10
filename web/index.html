@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Happy Video Studio — 云端 GPU 文生视频工作台</title>
+  <meta name="description" content="连接 Google AI 套餐自带的 Colab 云端显卡，在本地浏览器中完成文生视频、参数调优与本地作品管理。" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="studio-shell">
+    <!-- 顶部工作室栏 -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <rect x="2.5" y="4.5" width="19" height="15" rx="3" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M10 9.2L15.5 12L10 14.8V9.2Z" fill="currentColor"/>
+          </svg>
+        </span>
+        <div class="brand-text">
+          <h1>Happy Video Studio</h1>
+          <span class="brand-sub">Colab Cloud GPU · Wan2.1</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btn-open-config" class="status-btn" type="button" title="配置 Google Colab 云端显卡地址与密钥">
+          <span id="status-dot" class="status-dot is-offline"></span>
+          <span id="status-label">未配置 Colab</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 主工作区 -->
+    <main class="workspace">
+      <!-- 左侧：创作与参数面板 -->
+      <aside class="composer" aria-label="视频生成参数">
+        <div class="panel-section">
+          <div class="label-row">
+            <label for="prompt-input" class="field-label">画面提示词</label>
+            <span id="prompt-count" class="mono-meta">0 字</span>
+          </div>
+          <textarea
+            id="prompt-input"
+            class="textarea"
+            rows="5"
+            placeholder="描述你想生成的画面、主体动作、运镜与光影，支持中英文……&#10;例如：一只橘猫戴着墨镜，在夕阳下的海滩上踩着滑板滑行，电影级光影，慢动作"
+          ></textarea>
+
+          <div class="preset-row" aria-label="灵感预设">
+            <button type="button" class="preset-chip" data-prompt="一只橘猫戴着墨镜，在夕阳下的海滩上踩着滑板滑行，海浪翻涌，电影级金色逆光，慢动作，高清细节">海滩橘猫</button>
+            <button type="button" class="preset-chip" data-prompt="赛博朋克雨夜的东京街头，霓虹灯在潮湿路面反射出流动光影，镜头缓缓向前推进，电影宽银幕质感">赛博雨夜</button>
+            <button type="button" class="preset-chip" data-prompt="中国水墨风格，云雾缭绕的青绿山水之间，一叶扁舟顺流而下，丹顶鹤掠过水面，柔和自然光">水墨山水</button>
+            <button type="button" class="preset-chip" data-prompt="微距特写，热拿铁咖啡缓缓注入玻璃杯，丝滑奶泡旋转扩散，温暖午后阳光洒在木桌上，浅景深">微距咖啡</button>
+          </div>
+        </div>
+
+        <details class="panel-section collapsible">
+          <summary class="field-label summary-trigger">
+            <span>负面提示词（排除元素）</span>
+            <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="m6 9 6 6 6-6"/>
+            </svg>
+          </summary>
+          <textarea
+            id="negative-input"
+            class="textarea textarea-sm"
+            rows="2"
+          >画面模糊，畸形，低画质，静止不动，闪烁，水印，文字乱码</textarea>
+        </details>
+
+        <div class="panel-section">
+          <span class="field-label">画幅比例</span>
+          <div id="aspect-group" class="segmented" role="radiogroup" aria-label="画幅比例">
+            <button type="button" class="seg-btn is-active" data-width="832" data-height="480">
+              <strong>16:9</strong>
+              <span>832×480</span>
+            </button>
+            <button type="button" class="seg-btn" data-width="480" data-height="832">
+              <strong>9:16</strong>
+              <span>480×832</span>
+            </button>
+            <button type="button" class="seg-btn" data-width="640" data-height="640">
+              <strong>1:1</strong>
+              <span>640×640</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <span class="field-label">视频时长（16 fps）</span>
+          <div id="frames-group" class="segmented" role="radiogroup" aria-label="视频时长">
+            <button type="button" class="seg-btn" data-frames="33">
+              <strong>约 2 秒</strong>
+              <span>33 帧 · 快速</span>
+            </button>
+            <button type="button" class="seg-btn" data-frames="49">
+              <strong>约 3 秒</strong>
+              <span>49 帧 · 均衡</span>
+            </button>
+            <button type="button" class="seg-btn is-active" data-frames="81">
+              <strong>约 5 秒</strong>
+              <span>81 帧 · 完整</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="panel-section sliders-grid">
+          <div class="slider-item">
+            <div class="label-row">
+              <label for="steps-range" class="field-label">推理步数</label>
+              <span id="steps-val" class="mono-meta">30</span>
+            </div>
+            <input id="steps-range" type="range" min="15" max="50" step="1" value="30" />
+          </div>
+
+          <div class="slider-item">
+            <div class="label-row">
+              <label for="cfg-range" class="field-label">提示词引导 (CFG)</label>
+              <span id="cfg-val" class="mono-meta">5.0</span>
+            </div>
+            <input id="cfg-range" type="range" min="1" max="10" step="0.5" value="5.0" />
+          </div>
+        </div>
+
+        <div class="composer-footer">
+          <button id="btn-generate" class="primary-btn" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M8 5.14v14l11-7-11-7Z"/>
+            </svg>
+            <span id="btn-generate-text">生成视频</span>
+            <kbd class="kbd">⌘↵</kbd>
+          </button>
+
+          <!-- 进行中的任务队列 -->
+          <div id="queue-panel" class="queue-panel is-hidden" aria-live="polite">
+            <div class="queue-header">
+              <span>进行中的云端任务</span>
+              <span id="queue-count" class="mono-meta">0</span>
+            </div>
+            <ul id="queue-list" class="queue-list"></ul>
+          </div>
+        </div>
+      </aside>
+
+      <!-- 右侧：主监视器 + 本地作品库 -->
+      <section class="stage-column">
+        <div class="stage-card">
+          <div id="stage-viewport" class="stage-viewport">
+            <!-- 空状态 -->
+            <div id="stage-empty" class="stage-empty">
+              <div class="empty-icon" aria-hidden="true">
+                <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
+                  <rect x="2" y="4" width="20" height="16" rx="2.5"/>
+                  <path d="M7 4v16M17 4v16M2 9h5M17 9h5M2 15h5M17 15h5"/>
+                </svg>
+              </div>
+              <h2>准备就绪，开始生成你的第一条视频</h2>
+              <p>所有渲染在你的 Google Colab 云端显卡完成，成品自动下载保存到本机 <code>./videos/</code> 目录。</p>
+              <button id="btn-empty-config" class="secondary-btn" type="button">配置 Colab 连接</button>
+            </div>
+
+            <!-- 渲染中状态 -->
+            <div id="stage-loading" class="stage-loading is-hidden">
+              <div class="loader-ring" aria-hidden="true"></div>
+              <div class="loading-meta">
+                <span id="loading-status-text" class="loading-title">正在连接云端 GPU……</span>
+                <span id="loading-timer" class="mono-timer">00:00</span>
+              </div>
+              <p id="loading-prompt" class="loading-prompt"></p>
+              <div class="progress-track" aria-hidden="true">
+                <div class="progress-bar"></div>
+              </div>
+            </div>
+
+            <!-- 播放器 -->
+            <video id="stage-video" class="stage-video is-hidden" controls autoplay loop playsinline></video>
+          </div>
+
+          <!-- 当前视频信息与操作栏 -->
+          <div id="stage-bar" class="stage-bar is-hidden">
+            <div class="stage-info">
+              <p id="stage-prompt" class="stage-prompt-text"></p>
+              <div id="stage-specs" class="stage-specs mono-meta"></div>
+            </div>
+            <div class="stage-controls">
+              <a id="btn-download" class="icon-btn" href="#" download>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="7 10 12 15 17 10"/>
+                  <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                <span>下载</span>
+              </a>
+              <button id="btn-reuse" class="icon-btn" type="button">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                  <path d="M3 3v5h5"/>
+                  <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+                  <path d="M16 16h5v5"/>
+                </svg>
+                <span>复用参数</span>
+              </button>
+              <button id="btn-copy-prompt" class="icon-btn" type="button">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="9" y="9" width="13" height="13" rx="2"/>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                </svg>
+                <span>复制词</span>
+              </button>
+              <button id="btn-delete" class="icon-btn is-danger" type="button" title="删除本地视频文件">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="3 6 5 6 21 6"/>
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 本地作品库 -->
+        <div class="library-section">
+          <div class="library-header">
+            <h3>本地作品库</h3>
+            <span id="library-count" class="mono-meta">0 条视频</span>
+          </div>
+          <div id="library-grid" class="library-grid"></div>
+          <p id="library-empty" class="library-empty">暂无本地视频。生成完成后会自动保存在这里。</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Colab 连接配置弹窗 -->
+  <div id="config-modal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modal-title">连接 Google Colab 云端显卡</h2>
+        <button id="btn-close-modal" class="close-btn" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-hint">
+          在 Colab 中运行 <code>colab/colab_gpu_server.ipynb</code>，将第 3 格输出的 <code>SERVER_URL</code> 和 <code>API_KEY</code> 填入下方（也可直接整段粘贴自动识别）。
+        </p>
+
+        <div class="form-field">
+          <label for="input-server-url" class="field-label">SERVER_URL</label>
+          <input
+            id="input-server-url"
+            class="text-input mono-input"
+            type="text"
+            placeholder="https://xxxx-xxxx.trycloudflare.com"
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="form-field">
+          <label for="input-api-key" class="field-label">API_KEY</label>
+          <input
+            id="input-api-key"
+            class="text-input mono-input"
+            type="text"
+            placeholder="粘贴 Colab 输出的随机密钥"
+            autocomplete="off"
+          />
+        </div>
+
+        <div id="config-feedback" class="config-feedback is-hidden"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-test-conn" class="secondary-btn" type="button">测试连接</button>
+        <button id="btn-save-config" class="primary-btn btn-compact" type="button">保存并连接</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 轻提示 Toast -->
+  <div id="toast" class="toast is-hidden" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
